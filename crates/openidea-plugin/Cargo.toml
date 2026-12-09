@@ -1,0 +1,14 @@
+[package]
+name = "mybatis-openidea"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openidea-plugin.workspace = true
+mybatis-core.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,2 @@
+==> Preparing: select id, name from users where id = ? and name = ?
+==> Parameters: 7(Long), O'Reilly(String)

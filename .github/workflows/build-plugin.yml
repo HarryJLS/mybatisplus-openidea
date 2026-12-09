@@ -1,0 +1,80 @@
+name: Build OpenIDEA plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, validate and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.95 --profile minimal --component rustfmt --component clippy --target wasm32-wasip2
+
+      - name: Install pinned OpenIDEA package checker
+        shell: bash
+        run: |
+          tool_dir="$RUNNER_TEMP/openidea-plugin-cli"
+          mkdir -p "$tool_dir"
+          curl --fail --location --retry 3 \
+            https://github.com/l0ng-ai/openidea/releases/download/v0.1.59/openidea-plugin-linux-x86_64.gz \
+            --output "$tool_dir/openidea-plugin.gz"
+          printf '%s  %s\n' \
+            f47479ed8e66735cb3762fd7817c718aefdce68a20e5c2661e08fa3787dfaa2c \
+            "$tool_dir/openidea-plugin.gz" | sha256sum --check
+          gzip --decompress "$tool_dir/openidea-plugin.gz"
+          chmod +x "$tool_dir/openidea-plugin"
+          echo "$tool_dir" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Run tests and build plugin package
+        run: python3 scripts/build.py --test
+
+      - name: Summarize package
+        shell: bash
+        run: |
+          printf '### OpenIDEA plugin package\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Built from commit `%s`. Download **mybatis-assistant-openidea** below.\n\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'The artifact contains the `.oiplugin` package, SHA256 checksum and Wasm component.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '```text\n' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/*.oiplugin.sha256 >> "$GITHUB_STEP_SUMMARY"
+          printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload plugin package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mybatis-assistant-openidea
+          path: |
+            dist/*.oiplugin
+            dist/*.oiplugin.sha256
+            dist/plugin.wasm
+          if-no-files-found: error
+          retention-days: 90

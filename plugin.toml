@@ -1,0 +1,59 @@
+id = "dev.mybatis.assistant"
+name = "MyBatis Assistant"
+version = "0.1.0"
+description = "Rust MyBatis assistant: Mapper/XML navigation, SQL fragment links, log-to-SQL and DDL parsing."
+authors = ["MyBatis Assistant Contributors"]
+license = "Apache-2.0"
+categories = ["frameworks", "tools"]
+icon = "resources/icons/assistant.svg"
+engines.openidea = "^1.22"
+wasm = "dist/plugin.wasm"
+activation = ["on-command:*", "on-view:tools", "on-language:java", "on-language:xml"]
+change-notes = "0.1.0 — 2026-12-09: initial Rust implementation; Mapper/XML navigation, fragment/resultMap references, log restoration and DDL parsing."
+
+[capabilities]
+required = ["project.read", "editor.read"]
+
+[[contributes.documentIndexers]]
+extensions = ["java", "xml"]
+
+[[contributes.markerIcons]]
+id = "mapper"
+icon = "resources/icons/assistant.svg"
+iconDark = "resources/icons/assistant-dark.svg"
+markers = ["mybatis.java#", "mybatis.xml#"]
+tooltip = "MyBatis Mapper / XML"
+
+[[contributes.commands]]
+id = "logs-to-sql"
+title = "MyBatis：日志转 SQL"
+category = "MyBatis Assistant"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "parse-ddl"
+title = "MyBatis：解析 CREATE TABLE DDL"
+category = "MyBatis Assistant"
+when = "editorFocus"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "logs-to-sql"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "parse-ddl"
+
+[[contributes.menus]]
+menu = "tools"
+command = "logs-to-sql"
+
+[[contributes.menus]]
+menu = "tools"
+command = "parse-ddl"
+
+[[contributes.views]]
+id = "tools"
+title = "MyBatis Assistant"
+icon = "resources/icons/assistant.svg"
+location = "right"

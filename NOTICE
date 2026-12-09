@@ -1,0 +1,13 @@
+MyBatis Assistant for OpenIDEA
+
+The Rust DDL/log text engine in crates/mybatis-core/src/text_engine.rs is
+adapted from the user's MyBatis Assistant IDEA plugin, native/src/lib.rs,
+under Apache-2.0. JNI bindings were removed on 2026-12-09.
+
+The SDK in vendor/openidea-plugin is from OpenIDEA v0.1.59,
+https://github.com/l0ng-ai/openidea, copyright OpenIDEA contributors,
+licensed under Apache-2.0. Its source and WIT files are retained unchanged.
+
+The project uses roxmltree (MIT OR Apache-2.0), serde (MIT OR Apache-2.0),
+serde_json (MIT OR Apache-2.0) and wit-bindgen (Apache-2.0 WITH LLVM-exception
+OR Apache-2.0 OR MIT). Cargo.lock records the complete dependency set.
