@@ -1,6 +1,8 @@
 # MyBatis Assistant for OpenIDEA
 
-用 Rust 实现的 OpenIDEA 插件，当前版本 **0.1.0**。独立于原 IDEA 插件；插件逻辑、工具面板和文本引擎均为 Rust，编译为 `wasm32-wasip2` 组件，无 Java/JNI 或 JavaScript 运行依赖。
+用 Rust 实现的 OpenIDEA 插件，当前版本 **0.1.0**（已发布）。独立于原 IDEA 插件；插件逻辑、工具面板和文本引擎均为 Rust，编译为 `wasm32-wasip2` 组件，无 Java/JNI 或 JavaScript 运行依赖。
+
+正式下载：[v0.1.0 Release](https://github.com/HarryJLS/mybatisplus-openidea/releases/tag/v0.1.0) · [插件安装包](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.oiplugin) · [SHA256 校验文件](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.oiplugin.sha256)。
 
 ## 当前功能
 
@@ -85,5 +87,6 @@ plugin.toml               插件声明
 - **源码首版日期：2026-12-09；更新日期：2026-12-10；提交日期：2026-12-10。** 首次 Git 导入为当前源码快照，不伪造此前的独立提交。
 - 已实现：Mapper/XML 导航和图标、SQL 片段/resultMap 关联、直接继承别名、日志转 SQL、DDL 结构解析、Rust 工具窗口与 Wasm 插件打包。
 - 2026-12-10：增加固定 Rust 工具链及 GitHub Actions 自动/手动打包，上传安装包、Wasm 和 SHA256；流水线额外执行固定版本官方 OpenIDEA `check`。本次先保留已有本地测试记录，流水线的实际结果以对应 Actions 运行记录为准。
+- 2026-12-10：发布 `v0.1.0` Release，安装包直接来自成功的 [Actions 48344251223](https://github.com/HarryJLS/mybatisplus-openidea/actions/runs/48344251223)，标签指向已验证源码 `6aa98b2d56ad5f20f90583de8752b8972da6ae1c`。Linux 上的 43 项测试、Wasm 构建及官方插件目录/归档检查均通过；Release 附安装包、SHA256 和 Wasm 组件，发布后补充 README 下载入口。
 - 兼容限制：OpenIDEA 插件 API 1.22；Java 顶层接口和 MyBatis 3 XML 的基础支持，完整类型分析、参数补全和动态 SQL 预览未实现。
 - 验证范围：31 项核心测试、10 项 SDK MockHost / 导航测试及 2 项组件校验回归测试通过；Rust 格式与 Clippy 检查、WASI release 构建、组件/WIT 接口及归档校验通过。完整 OpenIDEA GUI、Java LSP、真实数据库和跨操作系统安装尚未验证；本机未安装官方 `openidea-plugin` CLI，未运行其完整宿主检查。
