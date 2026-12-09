@@ -2,7 +2,7 @@
 
 用 Rust 实现的 OpenIDEA 插件，当前版本 **0.1.0**（已发布）。独立于原 IDEA 插件；插件逻辑、工具面板和文本引擎均为 Rust，编译为 `wasm32-wasip2` 组件，无 Java/JNI 或 JavaScript 运行依赖。
 
-正式下载：[v0.1.0 Release](https://github.com/HarryJLS/mybatisplus-openidea/releases/tag/v0.1.0) · [插件安装包](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.oiplugin) · [SHA256 校验文件](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.oiplugin.sha256)。
+正式下载：[v0.1.0 Release](https://github.com/HarryJLS/mybatisplus-openidea/releases/tag/v0.1.0) · [ZIP 安装包（推荐）](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.zip) · [ZIP SHA256](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.zip.sha256) · [.oiplugin 格式](https://github.com/HarryJLS/mybatisplus-openidea/releases/download/v0.1.0/dev.mybatis.assistant-0.1.0.oiplugin)。
 
 ## 当前功能
 
@@ -39,9 +39,15 @@ python3 scripts/build.py --test
 dist/plugin.wasm
 dist/dev.mybatis.assistant-0.1.0.oiplugin
 dist/dev.mybatis.assistant-0.1.0.oiplugin.sha256
+dist/dev.mybatis.assistant-0.1.0.zip
+dist/dev.mybatis.assistant-0.1.0.zip.sha256
 ```
 
-在 OpenIDEA 的 **设置 → 插件 → 从插件包文件安装**中选择 `.oiplugin`，或从磁盘选择根目录的 `plugin.toml`。这是未签名的本地开发包；安装时宿主会显示权限与签名状态。源码更改后重新构建并重新安装 / 重载。
+在 OpenIDEA 的 **设置 → 插件 → 齿轮菜单 → 从插件包文件安装**中直接选择 `dev.mybatis.assistant-0.1.0.zip`，无需解压。如果 `.oiplugin` 在文件选择器中无法选中，使用这个 ZIP 兼容包；两者是同一份 ZIP 容器，字节内容及 SHA256 相同，仅文件扩展名不同。
+
+也可以解压安装包，再通过 **从磁盘安装插件** 选择包含 `plugin.toml` 的目录。两个菜单分别选择包文件和目录，不能混用。单独的 `plugin.wasm` 和 GitHub 的 Source code 压缩包不用于安装。
+
+这是未签名的本地开发包；安装时宿主会显示权限与签名状态。源码更改后重新构建并重新安装 / 重载。
 
 构建脚本验证清单引用、图标、组件结构、必要导出、接口签名与归档完整性；安装了官方 `openidea-plugin` CLI 时，还会自动运行官方 `check`。内置验证不替代完整宿主实例化、Java LSP 与 GUI 集成验证。
 
@@ -51,7 +57,7 @@ dist/dev.mybatis.assistant-0.1.0.oiplugin.sha256
 
 推送到 `main`、打开 Pull Request 或在 Actions 中手动运行 **Build OpenIDEA plugin**，会执行格式检查、Clippy、43 项测试、Wasm release 构建和插件包校验。Rust 工具链固定为 1.95；流水线使用 OpenIDEA `v0.1.59` 官方 Linux 检查工具，下载时校验固定 SHA256，对插件目录和安装包执行官方 `check`。
 
-在[流水线页面](https://github.com/HarryJLS/mybatisplus-openidea/actions/workflows/build-plugin.yml)打开成功的运行，下载 **mybatis-assistant-openidea** artifact。解压后可获得 `.oiplugin` 安装包、对应的 `.sha256` 文件和 `plugin.wasm`；产物保存 90 天。安装时选择 `.oiplugin` 文件。
+在[流水线页面](https://github.com/HarryJLS/mybatisplus-openidea/actions/workflows/build-plugin.yml)打开成功的运行，下载 **mybatis-assistant-openidea** artifact。解压外层 artifact 后可获得 `.zip` / `.oiplugin` 安装包、对应的 `.sha256` 文件和 `plugin.wasm`；产物保存 90 天。安装时选择内层 `dev.mybatis.assistant-0.1.0.zip` 文件。
 
 该流程生成未签名的开发安装包，不自动发布 GitHub Release。官方包检查验证宿主接口兼容性，GUI、Java LSP 和实际数据库仍需单独验证。
 
@@ -88,5 +94,6 @@ plugin.toml               插件声明
 - 已实现：Mapper/XML 导航和图标、SQL 片段/resultMap 关联、直接继承别名、日志转 SQL、DDL 结构解析、Rust 工具窗口与 Wasm 插件打包。
 - 2026-12-10：增加固定 Rust 工具链及 GitHub Actions 自动/手动打包，上传安装包、Wasm 和 SHA256；流水线额外执行固定版本官方 OpenIDEA `check`。本次先保留已有本地测试记录，流水线的实际结果以对应 Actions 运行记录为准。
 - 2026-12-10：发布 `v0.1.0` Release，安装包直接来自成功的 [Actions 48344251223](https://github.com/HarryJLS/mybatisplus-openidea/actions/runs/48344251223)，标签指向已验证源码 `6aa98b2d56ad5f20f90583de8752b8972da6ae1c`。Linux 上的 43 项测试、Wasm 构建及官方插件目录/归档检查均通过；Release 附安装包、SHA256 和 Wasm 组件，发布后补充 README 下载入口。
+- 2026-12-10：针对用户在包文件选择器中无法选中 `.oiplugin` 的情况，补发字节一致的 `.zip` 兼容安装包；构建脚本与流水线同时生成、校验、上传两种后缀及对应 SHA256，并明确包文件和目录的安装入口。插件功能和版本保持 0.1.0；本次提交日期：2026-12-10。
 - 兼容限制：OpenIDEA 插件 API 1.22；Java 顶层接口和 MyBatis 3 XML 的基础支持，完整类型分析、参数补全和动态 SQL 预览未实现。
 - 验证范围：31 项核心测试、10 项 SDK MockHost / 导航测试及 2 项组件校验回归测试通过；Rust 格式与 Clippy 检查、WASI release 构建、组件/WIT 接口及归档校验通过。完整 OpenIDEA GUI、Java LSP、真实数据库和跨操作系统安装尚未验证；本机未安装官方 `openidea-plugin` CLI，未运行其完整宿主检查。

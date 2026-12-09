@@ -69,14 +69,20 @@ def main():
         assert package.testzip() is None
         assert set(package.namelist()) == files
         assert package.read(manifest["wasm"]) == (dist / "plugin.wasm").read_bytes()
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_suffix(".oiplugin.sha256").write_text(f"{digest}  {archive.name}\n")
-    if official:
-        run(official, "check", str(archive))
-    else:
+    # OpenIDEA accepts both extensions. Some native file pickers do not let
+    # users select the custom .oiplugin extension; the .zip is byte-identical.
+    zip_archive = archive.with_suffix(".zip")
+    shutil.copyfile(archive, zip_archive)
+    assert zip_archive.read_bytes() == archive.read_bytes()
+    for package_path in [archive, zip_archive]:
+        digest = hashlib.sha256(package_path.read_bytes()).hexdigest()
+        package_path.with_suffix(package_path.suffix + ".sha256").write_text(f"{digest}  {package_path.name}\n")
+        if official:
+            run(official, "check", str(package_path))
+        print(f"Package: {package_path}")
+        print(f"SHA256: {digest}")
+    if not official:
         print("Official openidea-plugin CLI unavailable; validated manifest/resources, component/WIT and archive. Full host loading remains to be verified.")
-    print(f"Package: {archive}")
-    print(f"SHA256: {digest}")
 
 
 if __name__ == "__main__":

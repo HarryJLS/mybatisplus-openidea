@@ -63,9 +63,9 @@ jobs:
         run: |
           printf '### OpenIDEA plugin package\n\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Built from commit `%s`. Download **mybatis-assistant-openidea** below.\n\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          printf 'The artifact contains the `.oiplugin` package, SHA256 checksum and Wasm component.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'The artifact contains byte-identical `.zip` and `.oiplugin` packages, SHA256 checksums and the Wasm component. Use the `.zip` when the file picker cannot select `.oiplugin`.\n\n' >> "$GITHUB_STEP_SUMMARY"
           printf '```text\n' >> "$GITHUB_STEP_SUMMARY"
-          cat dist/*.oiplugin.sha256 >> "$GITHUB_STEP_SUMMARY"
+          cat dist/*.sha256 >> "$GITHUB_STEP_SUMMARY"
           printf '```\n' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload plugin package
@@ -75,6 +75,8 @@ jobs:
           path: |
             dist/*.oiplugin
             dist/*.oiplugin.sha256
+            dist/*.zip
+            dist/*.zip.sha256
             dist/plugin.wasm
           if-no-files-found: error
           retention-days: 90
