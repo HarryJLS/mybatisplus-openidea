@@ -4,6 +4,10 @@ The Rust DDL/log text engine in crates/mybatis-core/src/text_engine.rs is
 adapted from the user's MyBatis Assistant IDEA plugin, native/src/lib.rs,
 under Apache-2.0. JNI bindings were removed on 2026-12-09.
 
+The Java/XML mapper fish icons in resources/icons are adapted from the user's
+MyBatis Assistant IDEA plugin, https://github.com/HarryJLS/mybatisplus,
+under Apache-2.0.
+
 The SDK in vendor/openidea-plugin is from OpenIDEA v0.1.59,
 https://github.com/l0ng-ai/openidea, copyright OpenIDEA contributors,
 licensed under Apache-2.0. Its source and WIT files are retained unchanged.

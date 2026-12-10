@@ -28,6 +28,10 @@ def check_manifest():
     files = {"plugin.toml", "README.md", "LICENSE", "NOTICE", manifest["wasm"], manifest["icon"]}
     for icon in contributions["markerIcons"]:
         files.update([icon["icon"], icon["iconDark"]])
+    for icon in contributions.get("fileIcons", []):
+        files.add(icon["icon"])
+        if "iconDark" in icon:
+            files.add(icon["iconDark"])
     for path in files:
         target = (ROOT / path).resolve()
         assert target.is_relative_to(ROOT) and target.is_file(), f"Missing or invalid package path: {path}"
@@ -61,7 +65,7 @@ def main():
     archive = dist / f"{manifest['id']}-{manifest['version']}.oiplugin"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
         for name in sorted(files):
-            info = zipfile.ZipInfo(name, date_time=(2026, 12, 9, 0, 0, 0))
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 10, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             package.writestr(info, (ROOT / name).read_bytes())

@@ -1,6 +1,12 @@
-//! Offline MyBatis XML parsing. External DTDs/entities are never resolved.
+//! Offline MyBatis / iBATIS XML parsing. External DTDs/entities are never resolved.
 use crate::{MAX_DOCUMENT_BYTES, text::Name};
 use roxmltree::{Document, Node, ParsingOptions};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dialect {
+    MyBatis,
+    Ibatis,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -34,6 +40,7 @@ pub struct Reference {
 
 #[derive(Clone, Debug)]
 pub struct Mapper {
+    pub dialect: Dialect,
     pub namespace: Name,
     pub definitions: Vec<Definition>,
     pub references: Vec<Reference>,
@@ -78,9 +85,14 @@ pub fn parse_mapper(text: &str) -> Result<Option<Mapper>, String> {
     )
     .map_err(|e| e.to_string())?;
     let root = doc.root_element();
-    if root.tag_name().name() != "mapper" || root.tag_name().namespace().is_some() {
+    if root.tag_name().namespace().is_some() {
         return Ok(None);
     }
+    let dialect = match root.tag_name().name() {
+        "mapper" => Dialect::MyBatis,
+        "sqlMap" => Dialect::Ibatis,
+        _ => return Ok(None),
+    };
     let namespace =
         attribute(text, root, "namespace").filter(|n| !n.value.trim().is_empty()).ok_or("mapper 缺少 namespace")?;
     if namespace.value.len() > 1000 {
@@ -88,10 +100,11 @@ pub fn parse_mapper(text: &str) -> Result<Option<Mapper>, String> {
     }
     let mut definitions = Vec::new();
     for node in root.children().filter(Node::is_element) {
-        let kind = match node.tag_name().name() {
-            "select" | "insert" | "update" | "delete" => Kind::Statement,
-            "sql" => Kind::Fragment,
-            "resultMap" => Kind::ResultMap,
+        let kind = match (dialect, node.tag_name().name()) {
+            (_, "select" | "insert" | "update" | "delete") => Kind::Statement,
+            (Dialect::Ibatis, "statement" | "procedure") => Kind::Statement,
+            (_, "sql") => Kind::Fragment,
+            (_, "resultMap") => Kind::ResultMap,
             _ => continue,
         };
         if let Some(name) = attribute(text, node, "id").filter(|n| !n.value.trim().is_empty()) {
@@ -146,7 +159,7 @@ pub fn parse_mapper(text: &str) -> Result<Option<Mapper>, String> {
             return Err("XML 引用数量超过索引限制".into());
         }
     }
-    Ok(Some(Mapper { namespace, definitions, references }))
+    Ok(Some(Mapper { dialect, namespace, definitions, references }))
 }
 
 #[cfg(test)]
@@ -210,5 +223,29 @@ mod tests {
         let xml = "<mapper namespace='x'><select id='find'><include refid='${fragment}'/><include refid='other.&#99;olumns'/></select></mapper>";
         let mapper = parse_mapper(xml).unwrap().unwrap();
         assert!(mapper.references.is_empty());
+    }
+
+    #[test]
+    fn ibatis_sqlmap_supports_namespaced_statements_and_legacy_tags() {
+        let xml = r#"<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN" "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+        <sqlMap namespace="CrmContactPerson">
+            <resultMap id="BaseResultMap" class="demo.CrmContactPersonDO"/>
+            <sql id="columns">id, name</sql>
+            <statement id="truncate">delete from t</statement>
+            <procedure id="refresh">call refresh()</procedure>
+            <insert id="insert">insert into t(id) values (#id#)</insert>
+            <select id="find" resultMap="BaseResultMap"><include refid="columns"/></select>
+        </sqlMap>"#;
+        let mapper = parse_mapper(xml).unwrap().unwrap();
+        assert_eq!(mapper.dialect, Dialect::Ibatis);
+        assert_eq!(mapper.namespace.value, "CrmContactPerson");
+        assert_eq!(
+            mapper.definitions.iter().map(|d| d.name.value.as_str()).collect::<Vec<_>>(),
+            ["BaseResultMap", "columns", "truncate", "refresh", "insert", "find"]
+        );
+        assert_eq!(
+            mapper.references.iter().map(|r| r.name.value.as_str()).collect::<Vec<_>>(),
+            ["BaseResultMap", "columns"]
+        );
     }
 }
