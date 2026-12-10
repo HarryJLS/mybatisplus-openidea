@@ -1,12 +1,17 @@
 use crate::MyBatisPlugin;
 use mybatis_core::{
     MAX_DOCUMENT_BYTES,
-    java::parse_interfaces,
-    mapper::{Kind, parse_mapper},
+    java::{Interface, parse_ibatis_calls, parse_interfaces, parse_spring_events},
+    mapper::{Dialect, Kind, parse_mapper},
     text::{LineMap, Name},
 };
 use openidea_plugin::indexing::{Alias, Anchor, Document, DocumentIndexer, Edges};
-use openidea_plugin::{Position, Range};
+use openidea_plugin::{Position, Range, host};
+use std::collections::{BTreeMap, BTreeSet};
+
+const FILE_ICON_SET: &str = "mapper-files";
+const FILE_ICON_JAVA: &str = "mapper-java-file";
+const FILE_ICON_XML: &str = "mapper-xml-file";
 
 fn anchor(map: &LineMap<'_>, name: &Name, key: String) -> Option<Anchor> {
     let (sl, sc) = map.position(name.span.start)?;
@@ -24,9 +29,68 @@ fn publish(out: &mut Edges, map: &LineMap<'_>, name: &Name, definition: String, 
     }
 }
 
+#[derive(Default)]
+struct JavaFileState {
+    interfaces: Vec<String>,
+    ibatis_calls: bool,
+}
+
+/// Project-tree icons are not tied to document-indexer keys. Keep the current
+/// mapper files here and publish one complete icon set whenever that set changes.
+#[derive(Default)]
+pub(crate) struct FileIconState {
+    java: BTreeMap<String, JavaFileState>,
+    xml: BTreeMap<String, String>,
+    applied: BTreeMap<String, String>,
+}
+
+impl FileIconState {
+    pub fn forget(&mut self, path: &str) {
+        self.java.remove(path);
+        self.xml.remove(path);
+        self.sync();
+    }
+
+    pub fn observe_java(&mut self, path: &str, interfaces: &[Interface], ibatis_calls: bool) {
+        let names = interfaces.iter().map(|interface| interface.qualified_name.clone()).collect::<Vec<_>>();
+        if names.is_empty() && !ibatis_calls {
+            self.java.remove(path);
+        } else {
+            self.java.insert(path.into(), JavaFileState { interfaces: names, ibatis_calls });
+        }
+        self.sync();
+    }
+
+    pub fn observe_xml(&mut self, path: &str, namespace: &str) {
+        self.xml.insert(path.into(), namespace.into());
+        self.sync();
+    }
+
+    fn sync(&mut self) {
+        let namespaces = self.xml.values().map(String::as_str).collect::<BTreeSet<_>>();
+        let mut icons = self.xml.keys().map(|path| (path.clone(), FILE_ICON_XML.into())).collect::<BTreeMap<_, _>>();
+        for (path, state) in &self.java {
+            let mapper_interface = state.interfaces.iter().any(|name| namespaces.contains(name.as_str()));
+            if state.ibatis_calls || mapper_interface {
+                icons.insert(path.clone(), FILE_ICON_JAVA.into());
+            }
+        }
+        if icons == self.applied || icons.len() > 10_000 {
+            return;
+        }
+        let items = icons.iter().map(|(path, icon)| (path.clone(), icon.clone())).collect::<Vec<_>>();
+        // Navigation remains useful when icons cannot be published, so host
+        // failures do not escape from the document indexer.
+        if host::set_file_icons(FILE_ICON_SET, &items).is_ok() {
+            self.applied = icons;
+        }
+    }
+}
+
 impl DocumentIndexer for MyBatisPlugin {
     fn index(&mut self, doc: &Document) -> Edges {
         let mut out = Edges::default();
+        self.file_icons.forget(&doc.path);
         if doc.text.len() > MAX_DOCUMENT_BYTES {
             return out;
         }
@@ -37,16 +101,34 @@ impl DocumentIndexer for MyBatisPlugin {
                 let Ok(interfaces) = parse_interfaces(&doc.text) else {
                     return out;
                 };
-                if interfaces.iter().map(|i| (i.methods.len() + 1) * 2).sum::<usize>() > 4096
+                let Ok(calls) = parse_ibatis_calls(&doc.text) else {
+                    return out;
+                };
+                let Ok(spring_events) = parse_spring_events(&doc.text) else {
+                    return out;
+                };
+                if interfaces.iter().map(|i| (i.methods.len() + 1) * 2).sum::<usize>()
+                    + calls.len().saturating_mul(3)
+                    + spring_events.publishes.len().saturating_mul(3)
+                    + spring_events.listeners.len().saturating_mul(3)
+                    > 4096
                     || interfaces.iter().map(|i| i.parents.len() * 2).sum::<usize>() > 256
                     || interfaces.iter().any(|i| {
                         i.qualified_name.len() + 16 > 1024
                             || i.methods.iter().any(|m| i.qualified_name.len() + m.value.len() + 16 > 1024)
                             || i.parents.iter().any(|p| p.len() + 16 > 1024)
                     })
+                    || calls.iter().any(|call| {
+                        call.namespace.len() + call.statement.value.len() + 32 > 1024
+                            || call.namespace.is_empty()
+                            || call.statement.value.is_empty()
+                    })
+                    || spring_events.publishes.iter().any(|event| event.qualified_type.len() + 32 > 1024)
+                    || spring_events.listeners.iter().any(|event| event.qualified_type.len() + 32 > 1024)
                 {
                     return Edges::default();
                 }
+                self.file_icons.observe_java(&doc.path, &interfaces, !calls.is_empty());
                 for interface in interfaces {
                     let namespace = &interface.qualified_name;
                     publish(
@@ -74,6 +156,47 @@ impl DocumentIndexer for MyBatisPlugin {
                         }
                     }
                 }
+                for call in calls {
+                    let java_key = format!("mybatis.java#{}#{}", call.namespace, call.statement.value);
+                    let xml_key = format!("mybatis.xml#{}#{}", call.namespace, call.statement.value);
+                    // Keep the DAO method as the reverse-navigation target, but
+                    // place the gutter marker on the actual statement call line.
+                    if let Some(definition) = anchor(&map, &call.method, java_key) {
+                        out.definitions.push(definition);
+                    }
+                    if let Some(reference) = anchor(&map, &call.method, xml_key.clone()) {
+                        out.references.push(reference);
+                    }
+                    if let Some(statement) = anchor(&map, &call.statement, xml_key) {
+                        out.markers.push(statement.clone());
+                        out.references.push(statement);
+                    }
+                }
+                for event in spring_events.publishes {
+                    let publisher_key = format!("spring.event.publisher#{}", event.qualified_type);
+                    let listener_key = format!("spring.event.listener#{}", event.qualified_type);
+                    if let Some(definition) = anchor(&map, &event.event, publisher_key) {
+                        out.definitions.push(definition);
+                    }
+                    if let Some(reference) = anchor(&map, &event.event, listener_key) {
+                        out.markers.push(reference.clone());
+                        out.references.push(reference);
+                    }
+                }
+                for listener in spring_events.listeners {
+                    let publisher_key = format!("spring.event.publisher#{}", listener.qualified_type);
+                    let listener_key = format!("spring.event.listener#{}", listener.qualified_type);
+                    if let Some(definition) = anchor(&map, &listener.method, listener_key) {
+                        out.definitions.push(definition);
+                    }
+                    if let Some(reference) = anchor(&map, &listener.method, publisher_key.clone()) {
+                        out.markers.push(reference.clone());
+                        out.references.push(reference);
+                    }
+                    if let Some(event) = anchor(&map, &listener.event, publisher_key) {
+                        out.references.push(event);
+                    }
+                }
             }
             "xml" => {
                 let Ok(Some(mapper)) = parse_mapper(&doc.text) else {
@@ -89,9 +212,12 @@ impl DocumentIndexer for MyBatisPlugin {
                 {
                     return Edges::default();
                 }
-                // A namespace rename must preserve its package prefix. Anchor only
-                // the final class name, exactly as the Java identifier is anchored.
-                if doc.text.get(mapper.namespace.span.clone()) == Some(namespace.as_str()) {
+                self.file_icons.observe_xml(&doc.path, namespace);
+                // MyBatis namespaces name a Java interface. iBATIS namespaces are
+                // arbitrary statement prefixes and have no direct Java type target.
+                if mapper.dialect == Dialect::MyBatis
+                    && doc.text.get(mapper.namespace.span.clone()) == Some(namespace.as_str())
+                {
                     let simple = namespace.rsplit('.').next().unwrap_or(namespace);
                     let name = Name {
                         value: simple.into(),
@@ -146,8 +272,10 @@ impl DocumentIndexer for MyBatisPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openidea_plugin::mock::MockHost;
 
     fn index(path: &str, text: &str) -> Edges {
+        let _host = MockHost::install().with_capabilities(&["project.read"]);
         MyBatisPlugin::default().index(&Document { path: path.into(), text: text.into(), symbols: vec![] })
     }
 
@@ -166,6 +294,110 @@ mod tests {
         }
         assert_eq!(java.markers.len(), 2);
         assert_eq!(xml.markers.len(), 2);
+    }
+
+    #[test]
+    fn ibatis_dao_calls_and_sqlmap_statements_are_bidirectionally_linked() {
+        let java_source = r#"package demo;
+        class CrmContactPersonDAOImpl extends SqlMapClientDaoSupport implements CrmContactPersonDAO {
+            public long insert(CrmContactPersonDO value) {
+                return (Long) getSqlMapClientTemplate().insert("CrmContactPerson.insert", value);
+            }
+            public int deleteByPrimaryKey(Long id, String modifier) {
+                return getSqlMapClientTemplate().update("CrmContactPerson.deleteByPrimaryKey", id);
+            }
+        }"#;
+        let xml_source = r#"<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN" "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+        <sqlMap namespace="CrmContactPerson">
+            <insert id="insert">insert into t(id) values (#id#)</insert>
+            <update id="deleteByPrimaryKey">update t set is_deleted = 'Y' where id = #id#</update>
+        </sqlMap>"#;
+        let java = index("/project/CrmContactPersonDAOImpl.java", java_source);
+        let xml = index("/project/sqlmap_CrmContactPerson.xml", xml_source);
+
+        assert_eq!(java.markers.len(), 2);
+        assert_eq!(xml.markers.len(), 2);
+        for definition in &xml.definitions {
+            assert!(java.references.iter().any(|reference| reference.key == definition.key));
+        }
+        for reference in &xml.references {
+            assert!(java.definitions.iter().any(|definition| definition.key == reference.key));
+        }
+
+        let marker =
+            java.markers.iter().find(|marker| marker.key == "mybatis.xml#CrmContactPerson#deleteByPrimaryKey").unwrap();
+        let map = LineMap::new(java_source);
+        let start = map.offset(marker.range.start.line, marker.range.start.character).unwrap();
+        let end = map.offset(marker.range.end.line, marker.range.end.character).unwrap();
+        assert_eq!(&java_source[start..end], "deleteByPrimaryKey");
+        assert!(
+            java_source
+                .lines()
+                .nth(marker.range.start.line as usize)
+                .unwrap()
+                .contains("getSqlMapClientTemplate().update")
+        );
+    }
+
+    #[test]
+    fn mapper_files_publish_blue_java_and_red_xml_tree_icons() {
+        let host = MockHost::install().with_capabilities(&["project.read"]);
+        let mut plugin = MyBatisPlugin::default();
+        let java_path = "/project/CrmContactPersonDAOImpl.java";
+        let xml_path = "/project/sqlmap_CrmContactPerson.xml";
+        plugin.index(&Document {
+            path: java_path.into(),
+            text: r#"class CrmContactPersonDAOImpl extends SqlMapClientDaoSupport {
+                void insert(Object value) { getSqlMapClientTemplate().insert("CrmContactPerson.insert", value); }
+            }"#
+            .into(),
+            symbols: vec![],
+        });
+        plugin.index(&Document {
+            path: xml_path.into(),
+            text:
+                r#"<sqlMap namespace="CrmContactPerson"><insert id="insert">insert into t values (1)</insert></sqlMap>"#
+                    .into(),
+            symbols: vec![],
+        });
+
+        let icons = host.file_icons();
+        assert_eq!(icons[&(FILE_ICON_SET.into(), java_path.into())].0, FILE_ICON_JAVA);
+        assert_eq!(icons[&(FILE_ICON_SET.into(), xml_path.into())].0, FILE_ICON_XML);
+
+        plugin.index(&Document { path: java_path.into(), text: "class PlainService {}".into(), symbols: vec![] });
+        let icons = host.file_icons();
+        assert!(!icons.contains_key(&(FILE_ICON_SET.into(), java_path.into())));
+        assert_eq!(icons[&(FILE_ICON_SET.into(), xml_path.into())].0, FILE_ICON_XML);
+    }
+
+    #[test]
+    fn spring_event_publishers_and_listeners_have_bidirectional_edges() {
+        let publisher = index(
+            "/project/RatingService.java",
+            r#"package demo;
+            import demo.event.RatingCompletedEvent;
+            class RatingService {
+                void run() { applicationEventPublisher.publishEvent(new RatingCompletedEvent(this, 1)); }
+            }"#,
+        );
+        let listener = index(
+            "/project/RatingCompletedListener.java",
+            r#"package demo.event;
+            import org.springframework.context.event.EventListener;
+            class RatingCompletedListener {
+                @EventListener public void onRatingCompleted(RatingCompletedEvent event) {}
+            }"#,
+        );
+        let event = "demo.event.RatingCompletedEvent";
+        let publisher_key = format!("spring.event.publisher#{event}");
+        let listener_key = format!("spring.event.listener#{event}");
+        assert!(publisher.definitions.iter().any(|anchor| anchor.key == publisher_key));
+        assert!(publisher.references.iter().any(|anchor| anchor.key == listener_key));
+        assert!(publisher.markers.iter().any(|anchor| anchor.key == listener_key));
+        assert!(listener.definitions.iter().any(|anchor| anchor.key == listener_key));
+        assert!(listener.references.iter().any(|anchor| anchor.key == publisher_key));
+        assert!(listener.markers.iter().any(|anchor| anchor.key == publisher_key));
     }
 
     #[test]

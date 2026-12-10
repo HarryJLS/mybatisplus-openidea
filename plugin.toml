@@ -1,7 +1,7 @@
 id = "dev.mybatis.assistant"
 name = "MyBatis Assistant"
-version = "0.1.0"
-description = "Rust MyBatis assistant: Mapper/XML navigation, SQL fragment links, log-to-SQL and DDL parsing."
+version = "0.1.4"
+description = "Rust MyBatis / iBATIS / Spring events assistant: mapper and event navigation, fish file icons, log-to-SQL and DDL parsing."
 authors = ["MyBatis Assistant Contributors"]
 license = "Apache-2.0"
 categories = ["frameworks", "tools"]
@@ -9,7 +9,7 @@ icon = "resources/icons/assistant.svg"
 engines.openidea = "^1.22"
 wasm = "dist/plugin.wasm"
 activation = ["on-command:*", "on-view:tools", "on-language:java", "on-language:xml"]
-change-notes = "0.1.0 — 2026-12-09: initial Rust implementation; Mapper/XML navigation, fragment/resultMap references, log restoration and DDL parsing."
+change-notes = "0.1.4 — 2026-12-10: link Spring publishEvent calls with EventListener / TransactionalEventListener methods using event gutter icons."
 
 [capabilities]
 required = ["project.read", "editor.read"]
@@ -17,12 +17,45 @@ required = ["project.read", "editor.read"]
 [[contributes.documentIndexers]]
 extensions = ["java", "xml"]
 
+[[contributes.fileIcons]]
+id = "mapper-java-file"
+patterns = ["*Mapper.java"]
+icon = "resources/icons/mapper-java.svg"
+iconDark = "resources/icons/mapper-java-dark.svg"
+
+[[contributes.fileIcons]]
+id = "mapper-xml-file"
+patterns = ["*Mapper.xml", "sqlmap_*.xml", "*SqlMap.xml", "*SQLMap.xml"]
+icon = "resources/icons/mapper-xml.svg"
+iconDark = "resources/icons/mapper-xml-dark.svg"
+
 [[contributes.markerIcons]]
-id = "mapper"
-icon = "resources/icons/assistant.svg"
-iconDark = "resources/icons/assistant-dark.svg"
-markers = ["mybatis.java#", "mybatis.xml#"]
-tooltip = "MyBatis Mapper / XML"
+id = "mapper-java"
+icon = "resources/icons/mapper-java.svg"
+iconDark = "resources/icons/mapper-java-dark.svg"
+markers = ["mybatis.java#"]
+tooltip = "Java Mapper / iBATIS DAO"
+
+[[contributes.markerIcons]]
+id = "mapper-xml"
+icon = "resources/icons/mapper-xml.svg"
+iconDark = "resources/icons/mapper-xml-dark.svg"
+markers = ["mybatis.xml#"]
+tooltip = "MyBatis / iBATIS XML"
+
+[[contributes.markerIcons]]
+id = "spring-event-listener"
+icon = "resources/icons/spring-event.svg"
+iconDark = "resources/icons/spring-event-dark.svg"
+markers = ["spring.event.listener#"]
+tooltip = "跳转到 Spring 事件监听方法"
+
+[[contributes.markerIcons]]
+id = "spring-event-publisher"
+icon = "resources/icons/spring-event.svg"
+iconDark = "resources/icons/spring-event-dark.svg"
+markers = ["spring.event.publisher#"]
+tooltip = "跳转到 Spring 事件发布点"
 
 [[contributes.commands]]
 id = "logs-to-sql"

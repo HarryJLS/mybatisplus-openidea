@@ -7,6 +7,7 @@ use openidea_plugin::{Error, Invocation, Plugin, register_plugin};
 #[derive(Default)]
 struct MyBatisPlugin {
     tools: tools::ToolState,
+    file_icons: navigation::FileIconState,
 }
 
 impl Plugin for MyBatisPlugin {
